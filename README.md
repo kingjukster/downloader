@@ -2,6 +2,9 @@
 
 Use this only for streams you are authorized to access and save.
 
+Candidate integration: [durable Own Assistant jobs](ASSISTANT_JOBS.md).
+Saving a job does not start a download; execution remains an explicit Windows action.
+
 ## Windows setup
 
 Requirements:
@@ -69,8 +72,13 @@ Useful overrides:
   custom controls do not expose every option at once.
 - `--parallel N` processes multiple discovered episodes concurrently. The
   default remains sequential to avoid browser-profile and server contention.
-- `--skip-existing` resumes a queue without reprocessing non-empty files at
-  their normal output paths.
+- `--skip-existing` resumes only after the existing file's verification receipt,
+  source duration, SHA256 hash and full-file decode pass. Files without matching
+  receipts are preserved and downloaded again under a collision-safe name.
+- `--expected-count N` fails before downloading if the resolved queue does not
+  contain exactly N unique items. Use the independently checked episode count
+  for a whole-season batch; successful discovery alone does not prove that a
+  site's catalog includes every episode.
 
 The browser may still require a manual login, consent click, or playback action.
 The existing `--url-file`, catalog, and explicit series-expansion modes remain
@@ -90,8 +98,8 @@ keeps up to three downloads active, and writes progress to the log reported by
 `status`. PowerShell can be closed while the job runs. To watch the log, use
 `Get-Content '<log path>' -Wait`. To stop the job and its child processes, run
 `python .\background_download.py stop`; a file being written may be incomplete.
-`--skip-existing` can skip such a file on the next run, so inspect or remove
-an incomplete file before restarting.
+The downloader retains partial files for inspection; it only skips completed
+files with matching verification receipts on the next run.
 The job ends when the queue finishes, and it does not restart after a reboot.
 
 Use `--dry-run` with `start` to validate paths and see the command without
@@ -111,6 +119,34 @@ standard HLS media, the downloader stops with a consolidated rejection message.
 New downloads use media-library-friendly names such as `Movie Title (2026).mp4`
 and `S01E02 - Show Title (2026).mp4`.
 
+Episodes automatically go into `downloads/Show Title (2026)/`; `--output`
+selects the library root. Movies remain directly in that root. An explicit
+single output filename remains an override. Existing flat files are not moved
+or deleted automatically.
+
+Success requires a known source duration (or an explicitly requested clip
+duration), a readable container, matching duration, the source's audio/video
+stream types, and a clean full-file FFmpeg decode. Only then is the partial
+file published and a `.mp4.verified.json` receipt written beside it. Receipts
+contain source duration, stream requirements, byte count, SHA256, verification
+time and a hash of the requested page identity; they contain no source URL or
+request headers. A final audit checks the receipts and hashes for every new
+output before queue success; skipped outputs are fully decoded again.
+
+Any capture, download, validation or receipt failure produces a nonzero exit.
+Partial files remain for diagnosis. `--duration` creates an explicitly limited
+clip; its receipt cannot be reused as proof of a complete episode. Verification
+establishes completeness against the captured source, not editorial equivalence
+to a studio master. For a batch, success covers the explicit resolved queue;
+use `--expected-count` to detect missing entries.
+
+On the configured Windows server, `run_verified_series.ps1 -QueueFile
+'C:\path\to\episodes.txt' -ExpectedCount 9` runs the exact reviewed queue with
+these checks and per-show folders. The queue must contain the exact selected
+episode URLs. The launcher uses the existing SelectedDownloader virtual
+environment and dedicated Chrome profile; parameters can override those paths.
+It propagates failure status and does not run on a schedule.
+
 To preview cleanup of legacy URL-derived filenames without changing anything:
 
 ```powershell
@@ -119,3 +155,15 @@ python .\rename_downloaded_media.py .\downloads "F:\Dad Movies"
 
 Add `--apply --log .\work\rename-log.json` after reviewing the preview. Existing
 destinations are never overwritten; collisions are skipped and written to the log.
+Apply mode supports Windows, Linux, and macOS on filesystems with atomic
+no-replace rename support. If that support is unavailable, it stops safely.
+
+## JetKVM-selected movie or episode
+
+For a title already selected visually through JetKVM, use the [combined search, season/episode and download flow](JETKVM_FLOW.md):
+
+```powershell
+python .\download_selected.py 'EXACT_VERIFIED_PLAYER_URL'
+```
+
+The default is a one-URL preview without opening a browser. Add `--execute --output 'D:\Media Downloads'` to download the selected item. This entry point preserves the full episode fragment and disables automatic series expansion and blind popup clicks. It does not share the interactive Chrome profile automatically.
