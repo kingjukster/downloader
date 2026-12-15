@@ -18,6 +18,7 @@ import argparse
 import copy
 import datetime as dt
 import json
+import os
 import re
 import shlex
 import shutil
@@ -36,6 +37,13 @@ DEFAULT_OPERA_AIR = Path.home() / r"AppData\Local\Programs\Opera Air\opera.exe"
 DEFAULT_OPERA_AIR_PROFILE = Path.home() / r"AppData\Roaming\Opera Software\Opera Air Stable"
 DEFAULT_CAPTURE_PROFILE = Path(__file__).resolve().parent / "work" / "opera-air-capture-profile"
 DEFAULT_DOWNLOAD_DIR = Path(__file__).resolve().parent / "downloads"
+HIDDEN_PROCESS_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def child_process_flags() -> int:
+    return HIDDEN_PROCESS_FLAGS if os.environ.get("DOWNLOADER_BACKGROUND") == "1" else 0
+
+
 DEFAULT_EXTENSION_SOURCE = DEFAULT_OPERA_AIR_PROFILE / "Default" / "Extensions"
 DEFAULT_EXTENSION_IDS = {
     "new_tab_blocker": "bkanhpjdajkdnibkplooolgpidgfjfnn",
@@ -275,7 +283,7 @@ def run_capture(args: argparse.Namespace) -> str:
         cmd.extend(["--top-right-click-offset", str(args.top_right_click_offset)])
 
     print("Running capture:", " ".join(shlex.quote(p) for p in cmd), file=sys.stderr)
-    result = subprocess.run(cmd, text=True, capture_output=True)
+    result = subprocess.run(cmd, text=True, capture_output=True, creationflags=child_process_flags())
     if result.stderr:
         print(result.stderr, file=sys.stderr, end="")
     if result.returncode != 0:
@@ -311,7 +319,7 @@ def run_discovery(args: argparse.Namespace, url: str) -> list[str]:
     for extension_dir in args.extension_dir:
         cmd.extend(["--extension-dir", str(extension_dir)])
     print("Running discovery:", " ".join(shlex.quote(p) for p in cmd), file=sys.stderr)
-    result = subprocess.run(cmd, text=True, capture_output=True)
+    result = subprocess.run(cmd, text=True, capture_output=True, creationflags=child_process_flags())
     if result.stderr:
         print(result.stderr, file=sys.stderr, end="")
     if result.returncode not in (0, 3):
@@ -407,7 +415,7 @@ def run_ffmpeg(
 
     print("Downloading to:", output, file=sys.stderr)
     print("Running ffmpeg:", " ".join(shlex.quote(p) for p in cmd), file=sys.stderr)
-    return subprocess.call(cmd)
+    return subprocess.call(cmd, creationflags=child_process_flags())
 
 
 def ffprobe_for_ffmpeg(ffmpeg: str) -> str | None:
@@ -449,6 +457,7 @@ def probe_playlist_candidate(
             text=True,
             capture_output=True,
             timeout=max(timeout, 1),
+            creationflags=child_process_flags(),
         )
     except subprocess.TimeoutExpired:
         return False, "probe timed out"
@@ -538,7 +547,7 @@ def load_catalog_urls(args: argparse.Namespace) -> list[str]:
         f"python3 {shlex.quote(args.catalog_tool)} export-staging",
     ]
     print("Loading catalog URLs:", " ".join(shlex.quote(part) for part in cmd), file=sys.stderr)
-    result = subprocess.run(cmd, text=True, capture_output=True)
+    result = subprocess.run(cmd, text=True, capture_output=True, creationflags=child_process_flags())
     if result.stderr:
         print(result.stderr, file=sys.stderr, end="")
     if result.returncode != 0:
