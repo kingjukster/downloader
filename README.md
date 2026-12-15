@@ -84,6 +84,29 @@ The browser may still require a manual login, consent click, or playback action.
 The existing `--url-file`, catalog, and explicit series-expansion modes remain
 available for batch workflows.
 
+## Hidden batch on Windows
+
+Save page links one per line in a UTF-8 text file, then run from this directory:
+
+```powershell
+python .\background_download.py start --url-file 'C:\path\to\urls.txt' --output 'E:\Movies' --parallel 3
+python .\background_download.py status
+```
+
+The start command returns immediately. It runs the capture browser headlessly,
+keeps up to three downloads active, and writes progress to the log reported by
+`status`. PowerShell can be closed while the job runs. To watch the log, use
+`Get-Content '<log path>' -Wait`. To stop the job and its child processes, run
+`python .\background_download.py stop`; a file being written may be incomplete.
+The downloader retains partial files for inspection; it only skips completed
+files with matching verification receipts on the next run.
+The job ends when the queue finishes, and it does not restart after a reboot.
+
+Use `--dry-run` with `start` to validate paths and see the command without
+starting downloads. The batch launcher processes each listed page directly;
+put episode pages in the list if needed. Headless capture may fail on sites
+that require manual login, consent, or playback. Check the log after starting.
+
 During capture, the downloader keeps listening briefly after the first HLS
 playlist, then checks every unique candidate with `ffprobe`. PNG-only,
 streamless, and otherwise non-video candidates are rejected before FFmpeg runs;
