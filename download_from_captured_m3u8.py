@@ -15,6 +15,7 @@ Use --duration to stop after a fixed number of seconds.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import copy
 import datetime as dt
 import hashlib
@@ -379,6 +380,32 @@ def auto_expand_title(args: argparse.Namespace, urls: list[str]) -> list[str]:
         return discovered
     print("\nNo episode URLs found; treating the supplied link as one title.", file=sys.stderr)
     return urls
+
+
+def expand_show_pages(args: argparse.Namespace, urls: list[str]) -> list[str]:
+    """Expand a lone show page while preserving movies and explicit episode queues."""
+    def show_key(url: str) -> str | None:
+        parsed = urlparse(url)
+        if "/shows/" not in parsed.path.lower():
+            return None
+        return parsed._replace(fragment="").geturl()
+
+    counts = Counter(key for url in urls if (key := show_key(url)) is not None)
+    discovery_args = copy.copy(args)
+    if discovery_args.discover_dropdowns is None:
+        discovery_args.discover_dropdowns = True
+    expanded: list[str] = []
+    for url in urls:
+        key = show_key(url)
+        if key is None or counts[key] > 1:
+            expanded.append(url)
+            continue
+        discovered = discover_series_urls(discovery_args, [url])
+        if not discovered:
+            raise ValueError(f"no episode URLs found for show page: {url}")
+        print(f"Expanded show page into {len(discovered)} episode URL(s).", file=sys.stderr)
+        expanded.extend(discovered)
+    return expanded
 
 
 def run_ffmpeg(
@@ -969,6 +996,14 @@ def main() -> int:
         ),
     )
     parser.add_argument(
+        "--expand-show-pages",
+        action="store_true",
+        help=(
+            "In a mixed batch, discover episodes for each lone /shows/ page. "
+            "Keep movies and explicitly listed episode queues unchanged."
+        ),
+    )
+    parser.add_argument(
         "--discover-wait",
         type=float,
         default=5,
@@ -1119,7 +1154,18 @@ def main() -> int:
     auto_expand = should_auto_expand(args, urls)
     if args.discover_series and args.auto_expand is True:
         parser.error("use either --discover-series or --auto-expand, not both")
-    if args.discover_series:
+    if args.expand_show_pages and (args.discover_series or args.auto_expand is True):
+        parser.error("use --expand-show-pages separately from other discovery modes")
+    if args.expand_show_pages and any(
+        value is not None for value in (args.seasons, args.episodes, args.episode_counts)
+    ):
+        parser.error("use --expand-show-pages separately from manual series expansion")
+    if args.expand_show_pages:
+        try:
+            urls = expand_show_pages(args, urls)
+        except Exception as exc:
+            parser.error(f"show-page discovery failed: {exc}")
+    elif args.discover_series:
         auto_expand = False
 
     if args.discover_series:

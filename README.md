@@ -103,9 +103,12 @@ files with matching verification receipts on the next run.
 The job ends when the queue finishes, and it does not restart after a reboot.
 
 Use `--dry-run` with `start` to validate paths and see the command without
-starting downloads. The batch launcher processes each listed page directly;
-put episode pages in the list if needed. Headless capture may fail on sites
-that require manual login, consent, or playback. Check the log after starting.
+starting downloads. By default, the batch launcher expands each lone `/shows/`
+link into its full discovered episode queue, keeps movie links, and leaves a
+show's explicitly listed episode queue as given. Pass `--no-expand-show-pages`
+when a single show link is intentionally only one episode. Headless capture may
+fail on sites that require manual login, consent, or playback. Check the log
+after starting.
 
 During capture, the downloader keeps listening briefly after the first HLS
 playlist, then checks every unique candidate with `ffprobe`. PNG-only,

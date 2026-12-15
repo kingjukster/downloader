@@ -26,6 +26,40 @@ def make_args(**overrides):
 
 
 class AutomaticExpansionTests(unittest.TestCase):
+    @mock.patch.object(downloader, "discover_series_urls")
+    def test_mixed_batch_expands_lone_show_and_keeps_movies(self, discover):
+        movie = "https://media.example/movies/play/movie"
+        show = "https://media.example/shows/play/show#S1-E1-100"
+        discovered = [show, "https://media.example/shows/play/show#S1-E2-101"]
+        discover.return_value = discovered
+
+        result = downloader.expand_show_pages(
+            make_args(discover_dropdowns=None), [movie, show]
+        )
+
+        self.assertEqual(result, [movie, *discovered])
+        discover.assert_called_once()
+
+    @mock.patch.object(downloader, "discover_series_urls")
+    def test_explicit_episode_queue_does_not_expand_again(self, discover):
+        episodes = [
+            "https://media.example/shows/play/show#S1-E1-100",
+            "https://media.example/shows/play/show#S1-E2-101",
+        ]
+        self.assertEqual(
+            downloader.expand_show_pages(make_args(discover_dropdowns=None), episodes),
+            episodes,
+        )
+        discover.assert_not_called()
+
+    @mock.patch.object(downloader, "discover_series_urls", return_value=[])
+    def test_lone_show_fails_when_discovery_finds_no_episodes(self, discover):
+        with self.assertRaisesRegex(ValueError, "no episode URLs found"):
+            downloader.expand_show_pages(
+                make_args(discover_dropdowns=None),
+                ["https://media.example/shows/play/show#S1-E1-100"],
+            )
+
     @mock.patch.object(downloader, "media_metadata", return_value={"format": {"duration": "3"}})
     @mock.patch.object(downloader, "ffprobe_for_ffmpeg", return_value="ffprobe")
     @mock.patch.object(downloader.subprocess, "run", return_value=mock.Mock(returncode=7))
