@@ -66,6 +66,12 @@ def main() -> int:
     start.add_argument("--url-file", type=Path, required=True)
     start.add_argument("--output", type=Path, required=True)
     start.add_argument("--parallel", type=int, default=3)
+    start.add_argument(
+        "--expand-show-pages",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Expand lone /shows/ links into episodes (default: enabled)",
+    )
     start.add_argument("--dry-run", action="store_true", help="Validate and print the command only")
     sub.add_parser("status", help="Show whether the job is running and its log path")
     sub.add_parser("stop", help="Stop the job and its child processes; current files may be incomplete")
@@ -125,6 +131,8 @@ def main() -> int:
         "--no-visible",
         "--no-auto-expand",
     ]
+    if args.expand_show_pages:
+        command.append("--expand-show-pages")
     if args.dry_run:
         print(subprocess.list2cmdline(command))
         return 0
